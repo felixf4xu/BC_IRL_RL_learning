@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import numpy as np
-from model import TrajectoryPlanner
+from mlp_model import TrajectoryPlanner
 import matplotlib.pyplot as plt
 import os
 from typing import List

@@ -5,74 +5,75 @@ from typing import Tuple
 
 class ExpertDriver:
     def __init__(self) -> None:
-        # Path parameters (Sine wave)
-        self.amplitude: float = 2.0
-        self.wavelength: float = 50.0
+        # Lane parameters
+        self.LANE_1_Y: float = 0.0
+        self.LANE_2_Y: float = 3.5
         
-    def get_reference_point(self, x: float) -> Tuple[float, float]:
-        """Returns the y and yaw of the reference path at x."""
-        y = self.amplitude * np.sin(2 * np.pi * x / self.wavelength)
-        dy_dx = self.amplitude * (2 * np.pi / self.wavelength) * np.cos(2 * np.pi * x / self.wavelength)
-        yaw = np.arctan(dy_dx)
-        return y, yaw
-
-    def generate_data(self, num_samples: int = 1000, horizon: int = 10) -> Tuple[np.ndarray, np.ndarray]:
+    def generate_data(self, num_samples: int = 5000, horizon: int = 10) -> Tuple[np.ndarray, np.ndarray]:
         """
-        Generates synthetic data.
-        Input: State [lateral_error, heading_error]
+        Generates synthetic data for two lanes with static obstacles.
+        Input: State [lateral_error, heading_error, target_lane_y, obstacle_rel_x, obstacle_rel_y]
         Output: Future Trajectory (next 'horizon' points relative to vehicle)
         """
         states = []
         trajectories = []
         
+        # Define a Static Obstacle (e.g., a broken car in Lane 1)
+        OBS_X = 100.0
+        OBS_Y = self.LANE_1_Y
+        
         # Simulate different starting conditions
         x_positions = np.linspace(0, 200, num_samples)
         
-        for x in x_positions:
-            # 1. Get Ideal State (Reference)
-            ref_y, ref_yaw = self.get_reference_point(x)
+        for i, x in enumerate(x_positions):
+            # Normal target lane
+            target_y = self.LANE_1_Y if i % 2 == 0 else self.LANE_2_Y
             
-            # 2. Add some random noise to simulate "imperfect" current state
-            # The "Expert" knows how to recover from these small errors
-            current_y = ref_y + np.random.normal(0, 0.2)
-            current_yaw = ref_yaw + np.random.normal(0, 0.1)
+            # --- EXPERT LOGIC: OBSTACLE AVOIDANCE ---
+            # If obstacle is ahead in our lane, we MUST switch to the other lane
+            dist_to_obs = OBS_X - x
+            if 0 < dist_to_obs < 40.0 and target_y == OBS_Y:
+                # Emergency lane change to avoid obstacle
+                target_y = self.LANE_2_Y
+            
+            # The "Expert" is currently near the target lane
+            current_y = target_y + np.random.normal(0, 0.1)
+            current_yaw = np.random.normal(0, 0.02)
             
             # Calculate Errors (Features)
-            lateral_error = current_y - ref_y
-            heading_error = current_yaw - ref_yaw
-            
-            # Normalize heading error to [-pi, pi]
+            lateral_error = current_y - target_y
+            heading_error = current_yaw - 0.0
             heading_error = (heading_error + np.pi) % (2 * np.pi) - np.pi
             
-            state = np.array([lateral_error, heading_error])
+            # Obstacle relative position (if far away, we cap it to 50m for stability)
+            rel_obs_x = np.clip(OBS_X - x, -50, 50)
+            rel_obs_y = OBS_Y - current_y
             
-            # 3. Generate "Ground Truth" Future Trajectory
-            # The expert plans to return to the path smoothly.
-            # For simplicity, let's assume the expert just follows the reference path perfectly from the current x forward.
-            # In a real scenario, this would be a planner output.
+            # State now includes obstacle information
+            # NOTE: We use a numpy array here instead of a Class/Struct because
+            # Neural Networks require a numerical vector as input.
+            # Index Mapping: 0:lat_err, 1:head_err, 2:target_y, 3:obs_x, 4:obs_y
+            state = np.array([lateral_error, heading_error, target_y, rel_obs_x, rel_obs_y])
             
             future_points = []
-            dt = 0.5 # time step
-            velocity = 10.0 # m/s constant speed
+            dt = 0.5 
+            velocity = 10.0 
             
-            # Current vehicle frame
             cos_yaw = np.cos(current_yaw)
             sin_yaw = np.sin(current_yaw)
             
-            for i in range(1, horizon + 1):
-                # Future global position if we followed the path perfectly
-                # (Approximation: we look ahead on the x-axis)
-                dist = velocity * i * dt
-                future_x = x + dist * np.cos(ref_yaw) # Simple projection
-                future_ref_y, _ = self.get_reference_point(future_x)
+            # horizon = 10
+            for j in range(1, horizon + 1):
+                dist = velocity * j * dt
+                future_x = x + dist
+                
+                # Expert plans to stay in the (possibly updated) target lane
+                future_ref_y = target_y
                 
                 # Transform to Vehicle Coordinate Frame
                 dx_global = future_x - x
                 dy_global = future_ref_y - current_y
                 
-                # Rotation matrix (Global to Vehicle)
-                # x_local = dx * cos + dy * sin
-                # y_local = -dx * sin + dy * cos
                 x_local = dx_global * cos_yaw + dy_global * sin_yaw
                 y_local = -dx_global * sin_yaw + dy_global * cos_yaw
                 
