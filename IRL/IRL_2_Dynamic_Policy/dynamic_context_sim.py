@@ -20,25 +20,20 @@ def run_simulation() -> None:
     x_axis: np.ndarray = env.x
     
     # 2. Mocking "Learned Weights" from training
-    # In a real system, you would load these from a file after irl_train.py finishes.
-    # Case A: We learned that the driver is AGGRESSIVE
-    learned_w_aggressive: np.ndarray = np.array([0.95, 0.05]) # High weight on Deviation
+    # Case A: We learned that the driver is SAFE
+    learned_w_safe: np.ndarray = np.array([1.0, 0.1, 5.0]) # High weight on Obstacle
     
-    # Case B: We learned that the driver is CHILL
-    learned_w_chill: np.ndarray = np.array([0.05, 0.95])      # High weight on Comfort
-    
-    # Case C: WE LEARNED THIS FROM THE RL DEMO (Self-Discovery)
-    # We found that 0.60 is the minimum 'safe' weight to avoid crashes.
-    learned_w_rl: np.ndarray = np.array([0.60, 0.40]) 
+    # Case B: We learned that the driver is RISKY
+    learned_w_risky: np.ndarray = np.array([1.0, 0.1, 0.5]) # Low weight on Obstacle
     
     # 3. The Decision Making with Dynamic Context
     def drive(w_base: np.ndarray, label: str, is_emergency: bool = False) -> int:
         """
         In a dynamic system, the weights change based on 'is_emergency'.
         """
-        # If it's an emergency, we ignore the base 'style' and go 100% Aggressive
+        # If it's an emergency, we ignore the base 'style' and go 100% Safety
         if is_emergency:
-            w_active = np.array([1.0, 0.0]) # Emergency: Accuracy only, ignore comfort
+            w_active = np.array([1.0, 0.1, 10.0]) # Emergency: Safety is priority #1
             label = f"{label} [EMERGENCY!]"
         else:
             w_active = w_base
@@ -48,10 +43,9 @@ def run_simulation() -> None:
         print(f"[{label}] AI chose trajectory index: {best_idx} with weights {w_active}")
         return best_idx
 
-    idx_aggressive: int = drive(learned_w_aggressive, "Aggressive AI")
-    idx_chill: int = drive(learned_w_chill, "Chill AI")
-    idx_rl: int = drive(learned_w_rl, "RL Discovered AI")
-    idx_emergency: int = drive(learned_w_chill, "Chill AI", is_emergency=True)
+    idx_safe: int = drive(learned_w_safe, "Safe AI")
+    idx_risky: int = drive(learned_w_risky, "Risky AI")
+    idx_emergency: int = drive(learned_w_risky, "Risky AI", is_emergency=True)
     
     # 4. Visualization of the "Run"
     plt.figure(figsize=(12, 7))
@@ -60,16 +54,27 @@ def run_simulation() -> None:
     for i, traj in enumerate(candidates):
         plt.plot(x_axis, traj, color='gray', alpha=0.1)
     
-    # Plot the choices
-    plt.plot(x_axis, candidates[idx_aggressive], 'r-', linewidth=2, label='Aggressive Style')
-    plt.plot(x_axis, candidates[idx_chill], 'b-', linewidth=2, label='Chill Style')
-    plt.plot(x_axis, candidates[idx_rl], 'g-', linewidth=2, label='RL Discovered Style')
-    plt.plot(x_axis, candidates[idx_emergency], 'k--', linewidth=3, label='Chill AI in EMERGENCY (Dynamic Shift)')
+    # Plot the obstacle
+    plt.plot(env.OBS_X, env.OBS_Y, 'ro', markersize=15, label='STATIC OBSTACLE')
     
-    plt.axhline(y=env.target_y, color='black', linestyle='--', label='Target Lane Center')
-    plt.title("Simulation: AI Driving with Learned IRL Weights")
+    # Plot the choices
+    plt.plot(x_axis, candidates[idx_safe], 'g-', linewidth=2, label='Safe Style')
+    plt.plot(x_axis, candidates[idx_risky], 'r-', linewidth=2, label='Risky Style')
+    plt.plot(x_axis, candidates[idx_emergency], 'k--', linewidth=3, label='Risky AI in EMERGENCY (Dynamic Shift)')
+    
+    # Draw Lane Boundaries and Centers
+    plt.axhline(y=env.LANE_1_Y, color='gray', linestyle='--', alpha=0.5, label='Lane 1 Center')
+    plt.axhline(y=env.LANE_2_Y, color='gray', linestyle='--', alpha=0.5, label='Lane 2 Center')
+    
+    # Boundary lines
+    plt.axhline(y=env.LANE_1_Y - 1.75, color='black', linewidth=1)
+    plt.axhline(y=(env.LANE_1_Y + env.LANE_2_Y)/2, color='black', linestyle=':', linewidth=1) # Dash line between lanes
+    plt.axhline(y=env.LANE_2_Y + 1.75, color='black', linewidth=1)
+    
+    plt.title("Simulation: AI Driving with 2 Lanes")
     plt.xlabel("Forward Distance (meters)")
     plt.ylabel("Lateral Position (meters)")
+    plt.ylim(-3, 7)
     plt.legend()
     plt.grid(True)
     

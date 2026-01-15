@@ -21,21 +21,20 @@ def run_simulation() -> None:
     
     # 2. Mocking "Learned Weights" from training
     # In a real system, you would load these from a file after irl_train.py finishes.
-    # Case A: We learned that the driver is AGGRESSIVE
-    learned_w_aggressive: np.ndarray = np.array([0.95, 0.05]) # High weight on Deviation
+    # Case A: We learned that the driver is SAFE
+    learned_w_safe: np.ndarray = np.array([1.0, 0.1, 5.0]) # High weight on Obstacle
     
-    # Case B: We learned that the driver is CHILL
-    learned_w_chill: np.ndarray = np.array([0.05, 0.95])      # High weight on Comfort
+    # Case B: We learned that the driver is RISKY
+    learned_w_risky: np.ndarray = np.array([1.0, 0.1, 0.5]) # Low weight on Obstacle
     
-    # 3. The Decision Making (Static Weights)
-    def drive(w: np.ndarray, label: str) -> int:
-        costs: np.ndarray = np.dot(features, w)
-        best_idx: int = int(np.argmin(costs))
-        print(f"[{label}] AI chose trajectory index: {best_idx}")
-        return best_idx
+    # 3. The Decision Making
+    def get_decision(w, label):
+        costs = np.dot(features, w)
+        best_idx = np.argmin(costs)
+        return best_idx, candidates[best_idx]
 
-    idx_aggressive: int = drive(learned_w_aggressive, "Aggressive AI")
-    idx_chill: int = drive(learned_w_chill, "Chill AI")
+    idx_safe, traj_safe = get_decision(learned_w_safe, "Safe")
+    idx_risky, traj_risky = get_decision(learned_w_risky, "Risky")
     
     # 4. Visualization of the "Run"
     plt.figure(figsize=(10, 6))
@@ -45,8 +44,8 @@ def run_simulation() -> None:
         plt.plot(x_axis, traj, color='gray', alpha=0.1)
     
     # Plot the choices
-    plt.plot(x_axis, candidates[idx_aggressive], 'r-', linewidth=3, label='Aggressive Style Choice')
-    plt.plot(x_axis, candidates[idx_chill], 'b-', linewidth=3, label='Chill Style Choice')
+    plt.plot(x_axis, traj_safe, 'g-', linewidth=3, label='Safe Style Choice')
+    plt.plot(x_axis, traj_risky, 'r-', linewidth=3, label='Risky Style Choice')
     
     plt.axhline(y=env.target_y, color='black', linestyle='--', label='Target Lane Center')
     plt.title("Simulation: AI Driving with Learned IRL Weights")

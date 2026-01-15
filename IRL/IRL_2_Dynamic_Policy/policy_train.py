@@ -6,7 +6,7 @@ from typing import List, Tuple
 
 # 1. The Policy Network (same as before)
 class WeightPolicyNetwork(nn.Module):
-    def __init__(self, input_size: int = 3, output_size: int = 2) -> None:
+    def __init__(self, input_size: int = 3, output_size: int = 3) -> None:
         super(WeightPolicyNetwork, self).__init__()
         self.net = nn.Sequential(
             nn.Linear(input_size, 16),
@@ -24,20 +24,20 @@ def train_policy() -> None:
     model: WeightPolicyNetwork = WeightPolicyNetwork()
     optimizer: optim.Optimizer = optim.Adam(model.parameters(), lr=0.01)
     
-    # Synthetic Data: [Traffic, Rain, Emergency] -> Target Weights
-    # In real IRL, we don't know the target weights, we only know the Expert's choice.
-    # But for this demo, let's assume we are training the network to match expert styles.
+    # Synthetic Data: [Traffic, Rain, Obstacle_Ahead] -> Target Expert Choice
     training_data: List[Tuple[torch.Tensor, int]] = [
-        (torch.tensor([0.1, 0.0, 0.0], dtype=torch.float32), 1), # Sunny: Expert chose index 1 (Comfort)
-        (torch.tensor([0.2, 0.0, 1.0], dtype=torch.float32), 0), # Emergency: Expert chose index 0 (Accuracy)
+        (torch.tensor([0.1, 0.0, 0.0], dtype=torch.float32), 1), # Sunny: Choice 1 (Comfort)
+        (torch.tensor([0.2, 0.0, 1.0], dtype=torch.float32), 0), # Obstacle: Choice 0 (Safety)
     ]
     
-    # Features for two simple trajectories: [Deviation_Cost, Comfort_Cost]
-    # Traj 0: Accurate but Jerky [0.1, 0.9]
-    # Traj 1: Smooth but drifting [0.8, 0.2]
+    # Features for three simple trajectories: [Deviation_Cost, Comfort_Cost, Obstacle_Cost]
+    # Traj 0: Safe but Jerky [0.1, 0.9, 0.0]
+    # Traj 1: Smooth but drifting [0.8, 0.2, 0.0]
+    # Traj 2: Risky (Hits obstacle) [0.1, 0.1, 1.0]
     features: torch.Tensor = torch.tensor([
-        [0.1, 0.9], # Trajectory 0 (Safe)
-        [0.8, 0.2]  # Trajectory 1 (Comfortable)
+        [0.1, 0.9, 0.0], # Trajectory 0 (Safe)
+        [0.8, 0.2, 0.0], # Trajectory 1 (Comfortable)
+        [0.1, 0.1, 1.0]  # Trajectory 2 (Dangerous)
     ], dtype=torch.float32)
 
     print("--- Starting Policy Network Training ---")
@@ -56,14 +56,15 @@ def train_policy() -> None:
             
             # 3. Loss Calculation (Simplified Max-Margin Loss)
             # We want the Expert's trajectory to have the LOWEST cost.
-            # Loss = Cost(Expert) - Cost(Lowest_Non_Expert)
-            # If Expert cost is already lowest, loss should be 0.
             expert_cost: torch.Tensor = traj_costs[expert_idx]
-            other_idx: int = 1 - expert_idx
-            other_cost: torch.Tensor = traj_costs[other_idx]
             
-            # Margin Loss: we want expert_cost to be at least 0.1 lower than other_cost
-            loss: torch.Tensor = torch.relu(expert_cost - other_cost + 0.1)
+            # Find the cost of the "best" trajectory among the non-experts
+            mask = torch.ones(len(traj_costs), dtype=torch.bool)
+            mask[expert_idx] = False
+            best_other_cost = torch.min(traj_costs[mask])
+            
+            # Margin Loss: we want expert_cost to be at least 0.1 lower than best_other_cost
+            loss: torch.Tensor = torch.relu(expert_cost - best_other_cost + 0.1)
             
             # 4. Backward Pass: This is the BIG difference!
             # It calculates how to change the NN neurons to make 'predicted_w' better.

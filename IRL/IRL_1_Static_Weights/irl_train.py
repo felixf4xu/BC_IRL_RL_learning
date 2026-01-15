@@ -20,8 +20,8 @@ class IRLTrainer:
         The training process takes 'expert_traj_idx' (THE CHOICE) 
         and uses 'self.features' (THE ENVIRONMENT) to learn the weights.
         """
-        # 1. Initialize Weights randomly
-        w: np.ndarray = np.random.rand(2)
+        # 1. Initialize Weights randomly (3 features: Dev, Comfort, Obstacle)
+        w: np.ndarray = np.random.rand(3)
         # Keep weights positive
         w = np.abs(w) 
         
@@ -77,36 +77,38 @@ def load_data(filename: str) -> Tuple[np.ndarray, int]:
     return data['features'], int(data['expert_idx'])
 
 def run_training() -> None:
-    # --- SCENARIO 1: Fast Expert ---
-    print("--- Training on Fast Expert Data ---")
-    features_fast, expert_idx_fast = load_data("irl_data_fast.npz")
-    trainer_fast: IRLTrainer = IRLTrainer(features_fast)
-    history_fast: np.ndarray = trainer_fast.train(expert_idx_fast)
+    # --- SCENARIO 1: Safe Expert ---
+    print("--- Training on Safe Expert Data ---")
+    features_safe, expert_idx_safe = load_data("irl_data_safe.npz")
+    trainer_safe: IRLTrainer = IRLTrainer(features_safe)
+    history_safe: np.ndarray = trainer_safe.train(expert_idx_safe)
     
-    # --- SCENARIO 2: Slow Expert ---
-    print("\n--- Training on Slow Expert Data ---")
-    features_slow, expert_idx_slow = load_data("irl_data_slow.npz")
-    trainer_slow: IRLTrainer = IRLTrainer(features_slow)
-    history_slow: np.ndarray = trainer_slow.train(expert_idx_slow)
+    # --- SCENARIO 2: Risky Expert ---
+    print("\n--- Training on Risky Expert Data ---")
+    features_risky, expert_idx_risky = load_data("irl_data_risky.npz")
+    trainer_risky: IRLTrainer = IRLTrainer(features_risky)
+    history_risky: np.ndarray = trainer_risky.train(expert_idx_risky)
     
     # --- PLOTTING ---
     plt.figure(figsize=(12, 5))
     
-    # Plot Fast Expert Training
+    # Plot Safe Expert Training
     plt.subplot(1, 2, 1)
-    plt.plot(history_fast[:, 0], label='W_Deviation (Time)')
-    plt.plot(history_fast[:, 1], label='W_Comfort (Jerk)')
-    plt.title("Learning Fast Style\n(Goal: High Deviation W, Low Comfort W)")
+    plt.plot(history_safe[:, 0], label='W_Deviation')
+    plt.plot(history_safe[:, 1], label='W_Comfort')
+    plt.plot(history_safe[:, 2], label='W_Obstacle')
+    plt.title("Learning Safe Style\n(Goal: High Obstacle W)")
     plt.xlabel("Epochs")
     plt.ylabel("Weight Value")
     plt.legend()
     plt.grid(True)
     
-    # Plot Slow Expert Training
+    # Plot Risky Expert Training
     plt.subplot(1, 2, 2)
-    plt.plot(history_slow[:, 0], label='W_Deviation (Time)')
-    plt.plot(history_slow[:, 1], label='W_Comfort (Jerk)')
-    plt.title("Learning Slow Style\n(Goal: Low Deviation W, High Comfort W)")
+    plt.plot(history_risky[:, 0], label='W_Deviation')
+    plt.plot(history_risky[:, 1], label='W_Comfort')
+    plt.plot(history_risky[:, 2], label='W_Obstacle')
+    plt.title("Learning Risky Style\n(Goal: Low Obstacle W)")
     plt.xlabel("Epochs")
     plt.ylabel("Weight Value")
     plt.legend()

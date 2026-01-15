@@ -8,6 +8,12 @@ import os
 STUDY NOTE: PPO Clipped Objective Formula Explained
 Formula: L_CLIP = min( ratio * Advantage, clip(ratio, 1-eps, 1+eps) * Advantage )
 
+WHAT IS A POLICY (π)?
+In Reinforcement Learning, a 'Policy' is the strategy the agent uses to decide what to do.
+It is a mapping from States (what the agent sees) to Actions (what the agent does).
+- Stochastic Policy: π(a|s) = Probability of taking action 'a' given state 's'.
+- Goal of RL: Find the optimal policy π* that maximizes the total reward.
+
 This script breaks down the most important math formula in modern RL.
 """
 
